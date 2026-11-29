@@ -1,0 +1,16 @@
+name: Keep Render Services Awake
+
+on:
+  schedule:
+    # Ping every 10 minutes to prevent Render free-tier 15-minute spin-down.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping backend health
+        run: curl -fsS --max-time 90 https://quantum-nexus-api-og2b.onrender.com/api/health
+      - name: Ping frontend health
+        run: curl -fsS --max-time 60 https://quantum-nexus-web.onrender.com/api/health
