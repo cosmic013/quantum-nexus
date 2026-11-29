@@ -544,7 +544,23 @@ def run(reset_first: bool = True) -> dict:
         db.close()
 
 
+def run_if_empty() -> dict | None:
+    """Seed the demo ecosystem only when no organisations exist yet."""
+    db = SessionLocal()
+    try:
+        if db.query(Organisation.id).first() is not None:
+            return None
+    finally:
+        db.close()
+    return run()
+
+
 if __name__ == "__main__":
     import json
+    import sys
 
-    print(json.dumps(run(), indent=2, default=str))
+    if "--if-empty" in sys.argv:
+        result = run_if_empty()
+        print(json.dumps(result or {"status": "already_seeded"}, indent=2, default=str))
+    else:
+        print(json.dumps(run(), indent=2, default=str))
