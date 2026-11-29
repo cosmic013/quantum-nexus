@@ -28,16 +28,35 @@ async function parse(res: Response) {
   return body;
 }
 
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+
+async function fetchWithRetry(path: string, init: RequestInit, maxAttempts = 5): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const res = await fetch(path, init);
+      if (!RETRYABLE_STATUSES.has(res.status) || attempt === maxAttempts - 1) {
+        return res;
+      }
+    } catch (err) {
+      lastError = err;
+      if (attempt === maxAttempts - 1) throw err;
+    }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  throw lastError instanceof Error ? lastError : new Error("Request failed");
+}
+
 export const api = {
-  get: async <T,>(path: string): Promise<T> => parse(await fetch(path, { credentials: "same-origin", cache: "no-store" })),
+  get: async <T,>(path: string): Promise<T> => parse(await fetchWithRetry(path, { credentials: "same-origin", cache: "no-store" })),
   post: async <T,>(path: string, data?: unknown): Promise<T> =>
-    parse(await fetch(path, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: data === undefined ? undefined : JSON.stringify(data) })),
+    parse(await fetchWithRetry(path, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: data === undefined ? undefined : JSON.stringify(data) })),
   put: async <T,>(path: string, data?: unknown): Promise<T> =>
-    parse(await fetch(path, { method: "PUT", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(data ?? {}) })),
+    parse(await fetchWithRetry(path, { method: "PUT", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(data ?? {}) })),
   patch: async <T,>(path: string, data?: unknown): Promise<T> =>
-    parse(await fetch(path, { method: "PATCH", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(data ?? {}) })),
-  del: async <T,>(path: string): Promise<T> => parse(await fetch(path, { method: "DELETE", credentials: "same-origin" })),
-  upload: async <T,>(path: string, form: FormData): Promise<T> => parse(await fetch(path, { method: "POST", credentials: "same-origin", body: form })),
+    parse(await fetchWithRetry(path, { method: "PATCH", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(data ?? {}) })),
+  del: async <T,>(path: string): Promise<T> => parse(await fetchWithRetry(path, { method: "DELETE", credentials: "same-origin" })),
+  upload: async <T,>(path: string, form: FormData): Promise<T> => parse(await fetchWithRetry(path, { method: "POST", credentials: "same-origin", body: form })),
 };
 
 export function useApi<T>(path: string | null) {

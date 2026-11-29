@@ -25,17 +25,27 @@ export default function LoginPage() {
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [waking, setWaking] = React.useState(false);
+
+  React.useEffect(() => {
+    // Pre-warm the backend on Render free tier as soon as the login page opens.
+    api.get("/api/health").catch(() => {});
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
+    setWaking(false);
     setError(null);
+    const timer = window.setTimeout(() => setWaking(true), 4000);
     try {
       const r = await api.post<{ user: Me }>("/api/auth/login", { email, password });
       router.replace(r.user.role === "supplier_user" ? "/portal" : "/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {
+      window.clearTimeout(timer);
+      setWaking(false);
       setBusy(false);
     }
   };
@@ -89,6 +99,7 @@ export default function LoginPage() {
             <Field label="Password">
               <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             </Field>
+            {waking ? <p className="rounded-lg border border-cyan/30 bg-cyan/10 px-3 py-2 text-xs text-cyan">Waking up backend server, please wait...</p> : null}
             {error ? <p className="rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-xs text-critical">{error}</p> : null}
             <Button type="submit" className="w-full" disabled={busy}>
               {busy ? <LoaderCircle className="animate-spin" /> : <KeyRound />} Sign in
